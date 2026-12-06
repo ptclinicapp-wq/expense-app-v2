@@ -1,0 +1,21 @@
+# Local UX review evidence, test ledgers, and browser sessions.
+/output/
+/.playwright-cli/
+/.codex-edge-qa-*/
+/node_modules/
+/test-results/
+/playwright-report/
+/dist/
+/*.json.backup
+/*-backup-*.json
+/release/
+.env
+.env.*
+*.backup
+*backup*.json
+*.zip
+*.csv
+*.xlsx
+*.xls
+*.db
+*.sqlite*

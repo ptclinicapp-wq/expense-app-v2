@@ -1,0 +1,3 @@
+const {test,expect}=require('@playwright/test'),path=require('node:path'),fs=require('node:fs/promises');
+test.beforeEach(async({context})=>{if(!process.env.KR_MOCK_HTTP)return;const root=path.resolve(__dirname,'../..');await context.route('http://127.0.0.1:4174/**',async route=>{const url=new URL(route.request().url()),file=path.join(root,url.pathname==='/'?'index.html':url.pathname);try{await route.fulfill({body:await fs.readFile(file),contentType:{'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png'}[path.extname(file)]||'application/octet-stream'});}catch(_){await route.fulfill({status:404,body:'Not found'});}});});
+module.exports={test,expect};

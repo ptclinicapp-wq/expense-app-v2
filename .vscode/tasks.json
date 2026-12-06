@@ -1,0 +1,8 @@
+{
+  "version":"2.0.0",
+  "tasks":[
+    {"label":"กระเป๋าเรา: Run","type":"shell","command":"npm run dev","isBackground":true,"problemMatcher":[],"presentation":{"reveal":"always","panel":"dedicated"}},
+    {"label":"กระเป๋าเรา: Check + tests","type":"shell","command":"npm run check && npm test","problemMatcher":[]},
+    {"label":"กระเป๋าเรา: Build","type":"shell","command":"npm run build","problemMatcher":[]}
+  ]
+}

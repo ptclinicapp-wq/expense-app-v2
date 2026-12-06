@@ -1,0 +1,5 @@
+{
+  "folders":[{"path":"."}],
+  "settings":{"files.encoding":"utf8","editor.tabSize":2},
+  "launch":{"version":"0.2.0","configurations":[{"type":"pwa-chrome","request":"launch","name":"กระเป๋าเรา (start npm run dev first)","url":"http://localhost:4174","webRoot":"${workspaceFolder}"}]}
+}
