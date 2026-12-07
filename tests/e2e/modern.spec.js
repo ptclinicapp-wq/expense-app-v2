@@ -75,3 +75,78 @@ test('installed app shell reopens offline and can record and export',async({page
   await page.evaluate(()=>KR.add());await expect(page.locator('#add')).toBeVisible();await page.locator('#amount').fill('50');await page.locator('#catChoices button').filter({hasText:'อาหาร'}).first().click();await page.locator('#saveTxButton').click();
   const download=page.waitForEvent('download');await page.evaluate(()=>backup());expect((await download).suggestedFilename()).toContain('backup');await context.setOffline(false);
 });
+
+test('a second tab cannot overwrite the ledger or restore a stale backup', async ({page,context}) => {
+  await ready(page);
+  await seed(page);
+  const second = await context.newPage();
+  await ready(second);
+  await expect(second.locator('#krStorageWarning')).toContainText('อีกแท็บ');
+
+  await page.evaluate(async () => {
+    state.transactions[0].note = 'รายการจากแท็บหลัก';
+    save();
+    await KRStorage.flush();
+  });
+  const rejected = await second.evaluate(() => {
+    state.transactions[0].note = 'รายการจากแท็บเก่า';
+    try { save(); } catch (error) { return error.name; }
+  });
+  expect(rejected).toBe('LocalSaveError');
+  await second.evaluate(() => {
+    presentRestore(clone(state),'backup.json',null,false);
+    confirmRestore();
+  });
+  await expect(second.locator('#restoreError')).toContainText('อีกแท็บ');
+  await page.close();
+  await second.reload();
+  await expect(second.locator('#krBoot')).toHaveCount(0);
+  expect(await second.evaluate(() => state.transactions[0].note)).toBe('รายการจากแท็บหลัก');
+  await second.evaluate(async () => { save(); await KRStorage.flush(); });
+});
+
+test('category detail reconciles the selected person and payer perspective', async ({page}) => {
+  await ready(page);
+  await seed(page);
+  await page.evaluate(() => {
+    state.transactions.push(cleanTx({
+      id:'different-category',type:'expense',amount:27,paid:{Pao:27,Tim:0},
+      shares:{Pao:27,Tim:0},category:'เดินทาง',note:'อาหารในบันทึก',
+      datetime:selectedMonth+'-05T12:00:00+07:00'
+    }));
+    state.settings.dashboardPerson = 'Pao';
+    state.settings.dashboardBasis = 'paid';
+    save();
+    renderAll();
+    KR.category({dataset:{category:'อาหาร'}});
+  });
+  await expect(page.locator('#krModalBody')).toContainText('ผู้จ่ายจริง');
+  await expect(page.locator('#krModalBody')).toContainText('600.00');
+  await expect(page.locator('#krModalBody .kr-tx')).toHaveCount(1);
+  await expect(page.locator('#krModalBody .kr-tx')).toContainText('อาหารเย็น');
+});
+
+test('restore preview shows balances and the replaced ledger can be recovered', async ({page}) => {
+  await ready(page);
+  await seed(page);
+  await page.evaluate(() => {
+    const backup = clone(state);
+    backup.transactions[0].note = 'ข้อมูลจากไฟล์สำรอง';
+    presentRestore(backup,'backup.json',null,false);
+  });
+  const incoming = page.locator('#restoreComparison .restore-comparison > div').last();
+  await expect(incoming).toContainText('3 รายการ');
+  await expect(incoming).toContainText('45,000');
+  await expect(incoming).toContainText('8,000');
+  await expect(incoming).toContainText('ติม คืน เปา');
+  await expect(incoming).not.toContainText('ยังไม่มีวันที่');
+  await page.locator('#confirmRestoreButton').click();
+  await page.evaluate(() => KRStorage.flush());
+  await page.reload();
+  await expect(page.locator('#krBoot')).toHaveCount(0);
+  expect(await page.evaluate(() => state.transactions[0].note)).toBe('ข้อมูลจากไฟล์สำรอง');
+  await page.evaluate(() => previewRollback());
+  await page.locator('#confirmRestoreButton').click();
+  await page.evaluate(() => KRStorage.flush());
+  expect(await page.evaluate(() => state.transactions[0].note)).not.toBe('ข้อมูลจากไฟล์สำรอง');
+});

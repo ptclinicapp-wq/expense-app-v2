@@ -35,7 +35,7 @@
 
 <section id="home" class="view active">
 <div class="head"><div><p class="eyebrow">PAO & TIM MONEY</p><h1 id="homeTitle" tabindex="-1">ภาพรวมของเปา</h1><p id="monthLabel"></p></div><button class="btn icon-btn" onclick="show('settings')" aria-label="ตั้งค่า">⚙</button></div>
-<div id="localNotice" class="notice" hidden><div><b>บันทึกไว้บนเครื่องนี้</b><p>ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่แชร์ไปอีกเครื่อง ควรสำรองข้อมูลไว้เป็นระยะ</p></div><div class="actions"><button class="soft" onclick="backup()">สำรองข้อมูล</button><button class="btn" onclick="dismissLocalNotice()">เข้าใจแล้ว</button></div></div>
+<div id="localNotice" class="notice" hidden><div><b>บันทึกไว้บนเครื่องนี้</b><p>ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่แชร์ไปอีกเครื่อง ควรสำรองข้อมูลไว้เป็นระยะ</p></div><div class="actions"><div><button class="soft" type="button" onclick="backup(true)">แชร์ไฟล์สำรอง</button><button class="btn" type="button" onclick="backup()">ดาวน์โหลด JSON</button></div><button class="btn" onclick="dismissLocalNotice()">เข้าใจแล้ว</button></div></div>
 <div id="draftNotice" class="notice draft-notice" hidden><div><b>มีรายการที่ยังบันทึกไม่เสร็จ</b><p id="draftDescription"></p></div><button class="soft" onclick="resumeLatestDraft()">ทำต่อ</button></div>
 <article class="card entry-launcher" aria-labelledby="entryLauncherTitle">
  <div class="sect"><div><h2 id="entryLauncherTitle">วันนี้จะบันทึกอะไร?</h2><p class="muted">เลือกประเภท แล้วกรอกเฉพาะสิ่งที่ต้องใช้</p></div></div>

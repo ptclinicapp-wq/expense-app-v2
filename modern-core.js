@@ -7,7 +7,18 @@
   'use strict';
   const cents = F.toCents, baht = F.fromCents;
   const chronological = rows => rows.map((tx, order) => ({tx, order})).sort((a, b) => new Date(a.tx.datetime) - new Date(b.tx.datetime) || a.order - b.order).map(x => x.tx);
-  const monthOf = value => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Bangkok', year:'numeric', month:'2-digit'}).format(new Date(value));
+  const monthFormat = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Bangkok', year:'numeric', month:'2-digit'});
+  function monthOf(value) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return '';
+    const parts = monthFormat.formatToParts(date);
+    return parts.find(part => part.type === 'year').value + '-' + parts.find(part => part.type === 'month').value;
+  }
+  const expenseCategory = tx => tx.category || 'อื่น ๆ';
+  function expenseMinor(tx, person, basis) {
+    const amounts = basis === 'paid' ? F.expensePaid(tx) : F.expenseShares(tx);
+    return person === 'all' ? cents(amounts.Pao) + cents(amounts.Tim) : cents(amounts[person]);
+  }
 
   // Spending from a project releases previously reserved money. The expense
   // remains one transaction; reservations and their release are derived.
@@ -50,10 +61,10 @@
       if (monthOf(tx.datetime) !== month) continue;
       if (tx.type === 'income') result.income += sum(F.incomeShares(tx));
       if (tx.type === 'expense') {
-        const shares = F.expenseShares(tx), paid = F.expensePaid(tx), amount = sum(basis === 'paid' ? paid : shares);
+        const amount = expenseMinor(tx,person,basis), category = expenseCategory(tx);
         result.expense += amount;
-        result.categories[tx.category || 'อื่น ๆ'] = (result.categories[tx.category || 'อื่น ๆ'] || 0) + amount;
-        for (const u of F.USERS) result.people[u] += cents((basis === 'paid' ? paid : shares)[u]);
+        result.categories[category] = (result.categories[category] || 0) + amount;
+        for (const u of F.USERS) result.people[u] += expenseMinor(tx,u,basis);
       }
       result.saving += sum(r.changes[tx.id] || {Pao:0,Tim:0});
     }
@@ -115,5 +126,5 @@
     }
     return data;
   }
-  return {chronological, monthOf, reservations, summary, debtLedger, normalizeWidgets, validateReferences};
+  return {chronological, monthOf, expenseCategory, expenseMinor, reservations, summary, debtLedger, normalizeWidgets, validateReferences};
 });

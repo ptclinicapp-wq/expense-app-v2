@@ -43,7 +43,6 @@
       if (p) p.goal=pendingProject.goal;
     }
     base.save();
-    KRStorage.persist(state).catch(()=>{});
   };
   pocketBalance = function (pocketId) { return C.reservations(state).balances[pocketId] || 0; };
   const originalCoreTotals = F.totals;
@@ -64,7 +63,6 @@
   };
   confirmRestore = function () {
     base.confirmRestore(); keepSettings(); applyTheme();
-    if (!pendingRestore && !storageReadBlocked) KRStorage.persist(state).catch(()=>{});
     renderModern();
   };
   applyTheme = function () {
@@ -147,7 +145,7 @@
     const shared=tx.type==='expense', share=shared?F.expenseShares(tx):null;
     const description=shared?`${who(tx.payer)}จ่าย · ${tx.owner==='Both'?'หารกัน':'ของ'+who(tx.owner)}`:tx.type==='saving'?(tx.direction==='out'?'ถอนจากเงินกันไว้':'กันเงินเข้ากระเป๋า'):tx.type==='settlement'?`${who(tx.from)} → ${who(tx.to)}`:'รายรับของ'+who(tx.owner);
     const value=amount==null?(person()==='all'?tx.amount:Math.abs(F.economicShare(tx,person()))):amount;
-    return `<button type="button" class="kr-tx" data-kr-action="transaction" data-id="${safeId(tx.id)}"><span class="kr-tx-avatar ${tx.type}">${tx.type==='income'?'↗':tx.type==='saving'?svg('wallet'):tx.type==='settlement'?'↔':(esc((tx.category||'ร').slice(0,1)))}</span><span class="kr-tx-body"><b>${esc(tx.note||tx.category||typeLabel(tx.type))}</b><small>${esc(description)} · ${new Date(tx.datetime).toLocaleDateString('th-TH',{day:'numeric',month:'short'})}</small></span><span class="kr-tx-amount ${tx.type==='income'?'kr-positive':''}">${tx.type==='expense'?'−':tx.type==='income'?'+':''}${amountText(value)}</span></button>`;
+    return `<button type="button" class="kr-tx" data-kr-action="transaction" data-id="${safeId(tx.id)}"><span class="kr-tx-avatar ${tx.type}">${tx.type==='income'?'↗':tx.type==='saving'?svg('wallet'):tx.type==='settlement'?'↔':(esc((tx.category||'ร').slice(0,1)))}</span><span class="kr-tx-body"><b>${esc(tx.note||tx.category||typeLabel(tx.type))}</b><small>${esc(description)} · ${new Date(tx.datetime).toLocaleDateString('th-TH',{day:'numeric',month:'short'})}</small></span><span class="kr-tx-amount ${tx.type==='income'?'kr-positive':''}">${tx.type==='expense'?'−':tx.type==='income'?'+':''}${amount == null ? amountText(value) : money(value)}</span></button>`;
   }
   function empty(text,label='เพิ่มรายการแรก',name='add') {return `<div class="kr-empty">${svg('wallet')}<p>${esc(text)}</p>${action(name,label,'kr-chip kr-selected')}</div>`;}
   function widgetBody(widget,s) {
@@ -264,14 +262,48 @@
     }catch(error){console.error(error);toastMsg('สร้าง Excel ไม่สำเร็จ กรุณาลองอีกครั้ง');return false;}finally{buttons.forEach(b=>b.disabled=false);}
   }
   exportXLSX=exportWorkbook;
-  backup=function(){const when=new Date().toISOString();download(JSON.stringify({...state,backupMeta:{version:7,createdAt:when,exportId:crypto.randomUUID(),app:'กระเป๋าเรา'}},null,2),`krapao-rao-backup-${when.slice(0,10)}.json`,'application/json');try{localStorage.setItem(BACKUP_TIME_KEY,when);}catch(_){}renderBackupStatus();toastMsg('สร้างไฟล์สำรองแล้ว · เก็บใน Google Drive หรือ Files ได้');};
+  backup = async function (shareFile = false) {
+    const when = new Date().toISOString();
+    const contents = JSON.stringify({...state,backupMeta:{version:7,createdAt:when,exportId:id(),app:'กระเป๋าเรา'}},null,2);
+    const filename = `krapao-rao-backup-${when.slice(0,10)}.json`;
+    const type = 'application/json';
+    if (shareFile) {
+      const files = [new File([contents],filename,{type})];
+      if (navigator.canShare?.({files})) {
+        try {
+          await navigator.share({files});
+        } catch (error) {
+          if (error.name !== 'AbortError') toastMsg('แชร์ไฟล์ไม่สำเร็จ กรุณาใช้ปุ่มดาวน์โหลด JSON');
+          return;
+        }
+      } else {
+        download(contents,filename,type);
+      }
+    } else {
+      download(contents,filename,type);
+    }
+    try { localStorage.setItem(BACKUP_TIME_KEY,when); } catch (_) {}
+    renderBackupStatus();
+    toastMsg('สร้างไฟล์สำรองแล้ว · เก็บไว้ในแอปไฟล์หรือ Google Drive');
+  };
 
   const handlers={
     add(){if(currentView()==='add')return;openEntry('expense');},settings(){show('settings');},history(){openHistory('all','all');},wallets(){show('projects');},debt(){show('shared');},settle(){settleDebt();},close(){closeModal('krModal');},'new-wallet'(){addProject();},
     person(b){state.settings.dashboardPerson=b.dataset.person;save();renderModern();},theme(b){setTheme(b.dataset.themeValue);},privacy(){state.settings.hideIncomeHome=!privacy();save();renderAll();},
     transaction(b){closeModal('krModal');openTx(decodeURIComponent(b.dataset.id));},wallet(b){showWallet(decodeURIComponent(b.dataset.id));},fund(b){fundWallet(decodeURIComponent(b.dataset.id));},spend(b){spendWallet(decodeURIComponent(b.dataset.id));},'edit-wallet'(b){closeModal('krModal');editProject(decodeURIComponent(b.dataset.id));},'wallet-filter'(b){filter=b.dataset.filter;renderWallets();},
     analysis(){const s=fullSummary();modal('มองเงินทุกมุม',`<div class="kr-analysis-tabs">${action('basis','ผู้รับผิดชอบ',`kr-chip ${(state.settings.dashboardBasis||'shares')==='shares'?'kr-selected':''}`,'data-basis="shares"')}${action('basis','ผู้จ่ายจริง',`kr-chip ${state.settings.dashboardBasis==='paid'?'kr-selected':''}`,'data-basis="paid"')}</div><p class="muted">${formatMonth(selectedMonth)} · ${person()==='all'?'รวมสองคน':esc(who(person()))}</p><div class="kr-widget kr-accent-card"><small>รายจ่ายรวม</small><b class="kr-big">${amountText(s.expense)}</b>${F.USERS.map(u=>`<div class="kr-analysis-line"><span>${esc(who(u))}</span><b>${amountText(s.people[u])}</b></div>`).join('')}</div>${Object.entries(s.categories).sort((a,b)=>b[1]-a[1]).map(([name,v])=>`<button class="kr-analysis-line" data-kr-action="category" data-category="${esc(name)}"><span>${esc(name)}</span><b>${amountText(v)} · ${s.expense?(v/s.expense*100).toFixed(1):0}%</b></button>`).join('')||empty('ยังไม่มีรายจ่ายในเดือนนี้')}`);},
-    basis(b){state.settings.dashboardBasis=b.dataset.basis;save();renderDashboard();handlers.analysis();},category(b){closeModal('krModal');openHistory('expense','all');$('search').value=b.dataset.category;renderHistory();},
+    basis(b){state.settings.dashboardBasis=b.dataset.basis;save();renderDashboard();handlers.analysis();},category(b){
+      const category = b.dataset.category, selectedPerson = person();
+      const basis = state.settings.dashboardBasis || 'shares';
+      const rows = C.chronological(currentMonthTx()).reverse()
+        .filter(tx => tx.type === 'expense' && C.expenseCategory(tx) === category)
+        .map(tx => ({tx, amount:C.expenseMinor(tx,selectedPerson,basis)}))
+        .filter(row => row.amount !== 0);
+      const total = F.fromCents(rows.reduce((sum,row) => sum + row.amount,0));
+      const label = selectedPerson === 'all' ? 'รวมสองคน' : who(selectedPerson);
+      const perspective = basis === 'paid' ? 'ผู้จ่ายจริง' : 'ผู้รับผิดชอบ';
+      modal(category,`<p class="muted">${formatMonth(selectedMonth)} · ${esc(label)} · ${perspective}</p><p><b>รวม ${money(total)}</b></p>${rows.map(row => txLine(row.tx,F.fromCents(row.amount))).join('') || '<p>ไม่พบรายการในหมวดนี้</p>'}`);
+    },
     'edit-layout'(){editing=true;layoutBefore=clone(widgets());renderDashboard();},'save-layout'(){editing=false;save();renderDashboard();toastMsg('จำรูปแบบหน้าสรุปแล้ว');},'cancel-layout'(){state.settings.widgets=clone(layoutBefore);editing=false;clearDrag();renderDashboard();},
     'widget-up'(b){moveWidget(decodeURIComponent(b.dataset.id),-1);},'widget-down'(b){moveWidget(decodeURIComponent(b.dataset.id),1);},'widget-size'(b){const list=widgets(),w=list.find(w=>w.id===decodeURIComponent(b.dataset.id));if(w)w.span=w.span===2?1:2;state.settings.widgets=list;renderDashboard();},'widget-hide'(b){state.settings.widgets=widgets().map(w=>w.id===decodeURIComponent(b.dataset.id)?{...w,visible:false}:w);renderDashboard();},'reset-layout'(){state.settings.widgets=C.normalizeWidgets(null);renderDashboard();},
     'add-widget'(){const layout=widgets();modal('เพิ่ม widget',Object.entries(names).map(([type,name])=>{const existing=layout.find(w=>w.type===type);return `<div class="kr-picker-row"><span><b>${name}</b><small>${existing?.visible?'อยู่ในหน้าสรุปแล้ว':'เพิ่มลงหน้าสรุปของเรา'}</small></span>${action('pick-widget',existing?.visible?'เพิ่มแล้ว':'เพิ่ม',`kr-chip ${existing?.visible?'':'kr-selected'}`,`data-type="${type}" ${existing?.visible?'disabled':''}`)}</div>`;}).join(''));},
