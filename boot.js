@@ -4,7 +4,8 @@
   try {
     const storage = await KRStorage.ready;
     await load('./finance-core.js'); await load('./modern-core.js'); await load('./app.js'); await load('./modern.js');
-    if (!storage.durable) window.KR?.storageWarning('ยังเชื่อมฐานข้อมูลในเครื่องไม่ได้ ข้อมูลยังบันทึกในสำเนากู้คืน กรุณาสำรอง JSON ไว้ด้วย');
+    if (storage.writeBlock) window.KR?.storageWarning(storage.writeBlock);
+    else if (!storage.durable) window.KR?.storageWarning('ยังเชื่อมฐานข้อมูลในเครื่องไม่ได้ ข้อมูลยังบันทึกในสำเนากู้คืน กรุณาสำรอง JSON ไว้ด้วย');
     const localDev=['localhost','127.0.0.1'].includes(location.hostname);
     if ('serviceWorker' in navigator && location.protocol !== 'file:' && (!localDev || new URLSearchParams(location.search).has('offline'))) {
       navigator.serviceWorker.register('./sw.js').then(reg => {

@@ -1,4 +1,5 @@
 const KEY='pao_tim_money_mock_v5';
+const ledgerTotals = FinanceCore.totals;
 const DEF={
  settings:{theme:'light',defaultPayment:'เงินสด',overallBudget:0,fabPos:null,hideIncomeHome:true},
  categories:{expense:['อาหาร','กาแฟ / เครื่องดื่ม','ของใช้ / Grocery','เดินทาง','ที่พัก','บ้าน / คอนโด','ค่าน้ำไฟ / Internet','Shopping','Entertainment','ท่องเที่ยว','สุขภาพ','ของขวัญ','Subscription','Finance / Fee','อื่นๆ'],income:['เงินเดือน','Bonus','Freelance','Investment','Refund','เงินได้รับ','อื่นๆ']},
@@ -959,8 +960,7 @@ function setSavingDirection(direction) {
 function statusLabel(status) { return ({Planning:'วางแผน',Active:'กำลังใช้งาน',Completed:'เสร็จแล้ว',Archived:'เก็บเข้าคลัง'})[status] || status; }
 function jsArg(value) { return esc(JSON.stringify(String(value))); }
 function monthKey(value) {
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}` : '';
+  return KrapaoCore.monthOf(value);
 }
 function formatMonth(value) { return new Date(value + '-01T12:00:00').toLocaleDateString('th-TH',{month:'long',year:'numeric'}); }
 function parseMoney(value) {
@@ -1175,7 +1175,25 @@ function presentRestore(candidate, filename, createdAt, rollback) {
   pendingRestore = {candidate,rollback};
   $('restoreTitle').textContent = rollback ? 'ย้อนกลับไปก่อนกู้คืน' : 'ตรวจสอบก่อนกู้คืน';
   $('restoreFileName').textContent = filename + (createdAt && Number.isFinite(new Date(createdAt).getTime()) ? ' · ' + new Date(createdAt).toLocaleString('th-TH') : ' · ไฟล์นี้ไม่ระบุเวลาสำรอง');
-  const summary = (label,value) => `<div><b>${label}</b><p>${value.transactions.length} รายการ</p><small>${value.pockets.length} กระเป๋า · ${value.projects.length} โปรเจกต์</small><small>${value.recurring.filter(rec=>rec.kind!=='installment').length} รายการประจำ · ${value.recurring.filter(rec=>rec.kind==='installment').length} แผนผ่อน</small></div>`;
+  const summary = (label,value) => {
+    const rows = KrapaoCore.chronological(value.transactions);
+    const date = tx => new Date(tx.datetime).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok'});
+    const range = rows.length ? date(rows[0]) + ' – ' + date(rows.at(-1)) : 'ยังไม่มีวันที่';
+    const net = KrapaoCore.debtLedger(rows).net;
+    const name = user => value.settings?.users?.[user]?.name || (user === 'Pao' ? 'เปา' : 'ติม');
+    const reservations = KrapaoCore.reservations(value);
+    const totals = FinanceCore.USERS.map(user => {
+      const person = ledgerTotals(rows,user);
+      const reserve = value.pockets.filter(pocket => pocket.owner === user)
+        .reduce((sum,pocket) => sum + (reservations.balances[pocket.id] || 0),0);
+      const released = Object.values(reservations.funding).flat()
+        .reduce((sum,move) => sum + (move.user === user ? FinanceCore.toCents(move.amount) : 0),0);
+      const available = person.available + FinanceCore.fromCents(released);
+      return `<small><b>${esc(name(user))}</b><br>รายรับ ${money(person.income)}<br>รายจ่าย ${money(person.expense)}<br>เหลือใช้ ${money(available)}<br>เงินในกระเป๋า ${money(reserve)}</small>`;
+    }).join('');
+    const debt = net ? esc(name(net > 0 ? 'Tim' : 'Pao')) + ' คืน ' + esc(name(net > 0 ? 'Pao' : 'Tim')) + ' ' + money(Math.abs(net)) : 'ไม่มี';
+    return `<div><b>${label}</b><p>${value.transactions.length} รายการ<br>${esc(range)}</p>${totals}<small>ยอดค้างสุทธิ ${debt}</small><small>${value.pockets.length} กระเป๋า · ${value.projects.length} โปรเจกต์</small><small>${value.recurring.filter(rec=>rec.kind!=='installment').length} รายการประจำ · ${value.recurring.filter(rec=>rec.kind==='installment').length} แผนผ่อน</small></div>`;
+  };
   $('restoreComparison').innerHTML = `<div class="restore-comparison">${summary('ข้อมูลปัจจุบัน',state)}${summary('ข้อมูลที่จะใช้',candidate)}</div>`;
   $('confirmRestoreButton').textContent = rollback ? 'ย้อนกลับไปข้อมูลนี้' : 'แทนที่ด้วยข้อมูลนี้';
   $('restoreError').hidden = true;
@@ -1185,13 +1203,18 @@ function cancelRestore() { pendingRestore = null; closeModal('restoreModal'); }
 function confirmRestore() {
   if (!pendingRestore) return;
   const candidate = pendingRestore.candidate;
+  try { KRStorage.assertWritable(); } catch (error) {
+    $('restoreError').textContent = error.message;
+    $('restoreError').hidden = false;
+    return;
+  }
   let oldRecovery = null, recoveryWritten = false;
   try {
     oldRecovery = localStorage.getItem(RECOVERY_KEY);
     const originalRaw = localStorage.getItem(KEY);
     localStorage.setItem(RECOVERY_KEY, JSON.stringify({createdAt:new Date().toISOString(),state:clone(state),raw:originalRaw,readBlocked:storageReadBlocked}));
     recoveryWritten = true;
-    localStorage.setItem(KEY,JSON.stringify(candidate));
+    KRStorage.commit(candidate);
   } catch (_) {
     if (recoveryWritten) { try { if (oldRecovery) localStorage.setItem(RECOVERY_KEY,oldRecovery); else localStorage.removeItem(RECOVERY_KEY); } catch (_) {} }
     $('restoreError').hidden = false; $('restoreError').textContent = 'ยังเก็บสำเนาและกู้คืนไม่ได้ อาจมีพื้นที่ไม่พอ ข้อมูลปัจจุบันยังไม่ถูกแทนที่'; return;
@@ -1502,12 +1525,16 @@ function load() {
 
 function save() {
   if (storageReadBlocked) throw storageFailure('อ่านข้อมูลเดิมไม่ได้ กรุณาสำรองข้อมูลหรือเปิดเบราว์เซอร์นี้ใหม่ก่อนบันทึก');
+  try { KRStorage.assertWritable(); } catch (error) {
+    state = clone(lastSavedState);
+    throw storageFailure(error.message);
+  }
   try {
     state.schemaVersion = 6;
     const book = budgetBook();
     state.settings.overallBudget = book.overall;
     state.budgets = clone(book.categories);
-    localStorage.setItem(KEY,JSON.stringify(state));
+    KRStorage.commit(state);
     lastSavedState = clone(state);
     $('storageError').hidden = true;
   } catch (error) {
